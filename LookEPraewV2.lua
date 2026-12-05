@@ -108,7 +108,25 @@ Val(p3,"👤 เลือกคน: ยังไม่เลือก","👤 Sel
 Val(p3,"🌀 วาร์ปไปหา (TP)","🌀 Teleport to Player",function()local r1=LP.Character and LP.Character:FindFirstChild("HumanoidRootPart");local r2=tpTg and tpTg.Character and tpTg.Character:FindFirstChild("HumanoidRootPart");if r1 and r2 then r1.CFrame=r2.CFrame*CFrame.new(0,0,3)end end)
 Add(p3,"🎥 ส่องดูคน (Spectate)","🎥 Spectate Player","spec",function(s)if not s and LP.Character then Cam.CameraSubject=LP.Character:FindFirstChildOfClass("Humanoid")end end)
 
-local function SetScale(v)st.sz=v;local c=LP.Character;local h=c and c:FindFirstChildOfClass("Humanoid");if not h then return end;for _,n in pairs({"BodyHeightScale","BodyWidthScale","BodyDepthScale","HeadScale"})do local s=h:FindFirstChild(n);if s then s.Value=v end end end
+local origSz={}
+local function SetScale(v)
+    st.sz=v;local c=LP.Character;local h=c and c:FindFirstChildOfClass("Humanoid");if not h then return end
+    local r15=false
+    for _,n in pairs({"BodyHeightScale","BodyWidthScale","BodyDepthScale","HeadScale"})do local s=h:FindFirstChild(n);if s then s.Value=v;r15=true end end
+    if not r15 then
+        for _,p in pairs(c:GetDescendants())do
+            if p:IsA("BasePart")and p.Name~="HumanoidRootPart"then
+                if not origSz[p]then origSz[p]=p.Size end
+                p.Size=origSz[p]*v
+            elseif p:IsA("Motor6D")then
+                if not origSz[p]then origSz[p]={p.C0,p.C1}end
+                p.C0=CFrame.new(origSz[p][1].Position*v)*(origSz[p][1]-origSz[p][1].Position)
+                p.C1=CFrame.new(origSz[p][2].Position*v)*(origSz[p][2]-origSz[p][2].Position)
+            end
+        end
+        h.HipHeight=(v-1)*2.5
+    end
+end
 local function SetInv(s)local c=LP.Character;if not c then return end;for _,v in pairs(c:GetDescendants())do if(v:IsA("BasePart")and v.Name~="HumanoidRootPart")or v:IsA("Decal")then v.Transparency=s and 1 or 0 elseif v:IsA("BillboardGui")then v.Enabled=not s end end;local h=c:FindFirstChildOfClass("Humanoid");if h then h.DisplayDistanceType=s and Enum.HumanoidDisplayDistanceType.None or Enum.HumanoidDisplayDistanceType.Viewer end end
 Add(p4,"🖱️ Auto Click (คลิกออโต้)","🖱️ Auto Click","ac")
 Sld(p4,"⚡ ความไวคลิก (ครั้ง/วิ)","⚡ Click Speed (CPS)",1,50,15,function(v)st.cps=v end)
@@ -133,7 +151,61 @@ pcall(function()local mt=getrawmetatable(game);local old=mt.__index;setreadonly(
 M.Button1Down:Connect(function()if st.ctp and M.Hit and LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")then LP.Character.HumanoidRootPart.CFrame=CFrame.new(M.Hit.Position+Vector3.new(0,3,0))end end)
 LP.Idled:Connect(function()if st.afk then pcall(function()game:GetService("VirtualUser"):CaptureController();game:GetService("VirtualUser"):ClickButton2(Vector2.new())end)end end)
 R.Stepped:Connect(function()if st.nc and LP.Character then for _,v in pairs(LP.Character:GetDescendants())do if v:IsA("BasePart")then v.CanCollide=false end end end end)
-R.RenderStepped:Connect(function()if st.aim then local t=GetClosest()if t then Cam.CFrame=CFrame.new(Cam.CFrame.Position,t.Position)end end;if st.fly and bv then local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid");bv.Velocity=(h and h.MoveDirection.Magnitude>0)and Cam.CFrame.LookVector*st.fsp or Vector3.zero end;if st.spec and tpTg and tpTg.Character and tpTg.Character:FindFirstChildOfClass("Humanoid")then Cam.CameraSubject=tpTg.Character:FindFirstChildOfClass("Humanoid")end end)
+local espFolder=Instance.new("Folder",sg);espFolder.Name="ESP_2D"
+local espBoxes={}
+local function ClearESP(p)if espBoxes[p]then espBoxes[p]:Destroy();espBoxes[p]=nil end end
+P.PlayerRemoving:Connect(ClearESP)
+
+R.RenderStepped:Connect(function()
+    if st.aim then local t=GetClosest()if t then Cam.CFrame=CFrame.new(Cam.CFrame.Position,t.Position)end end
+    if st.fly and bv then local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid");bv.Velocity=(h and h.MoveDirection.Magnitude>0)and Cam.CFrame.LookVector*st.fsp or Vector3.zero end
+    if st.spec and tpTg and tpTg.Character and tpTg.Character:FindFirstChildOfClass("Humanoid")then Cam.CameraSubject=tpTg.Character:FindFirstChildOfClass("Humanoid")end
+    local myR=LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+    for _,p in pairs(P:GetPlayers())do
+        if p~=LP then
+            local c=p.Character;local rt=c and c:FindFirstChild("HumanoidRootPart");local hm=c and c:FindFirstChildOfClass("Humanoid")
+            if st.esp and c and rt and hm and hm.Health>0 then
+                local pos,vis=Cam:WorldToViewportPoint(rt.Position)
+                if vis then
+                    local bx=espBoxes[p]
+                    if not bx then
+                        bx=Instance.new("Frame",espFolder);bx.BackgroundTransparency=1
+                        local sk=Instance.new("UIStroke",bx);sk.Name="Sk";sk.Thickness=1.5
+                        local tx=Instance.new("TextLabel",bx);tx.Name="Tx";tx.Size=UDim2.new(0,160,0,20);tx.Position=UDim2.new(0.5,-80,0,-22);tx.BackgroundTransparency=1;tx.Font=Enum.Font.GothamBold;tx.TextSize=12;tx.TextStrokeTransparency=0.2
+                        espBoxes[p]=bx
+                    end
+                    local top=Cam:WorldToViewportPoint(rt.Position+Vector3.new(0,3,0))
+                    local bot=Cam:WorldToViewportPoint(rt.Position-Vector3.new(0,3.5,0))
+                    local hgt=math.abs(top.Y-bot.Y);local wdt=hgt*0.65
+                    bx.Visible=true;bx.Size=UDim2.new(0,wdt,0,hgt);bx.Position=UDim2.new(0,pos.X-wdt/2,0,top.Y)
+                    local col=(not st.tm or p.Team~=LP.Team)and acCol or Color3.fromRGB(0,170,255)
+                    bx.Sk.Color=col;bx.Tx.TextColor3=col
+                    local dst=myR and math.floor((myR.Position-rt.Position).Magnitude)or 0
+                    bx.Tx.Text=p.Name.." ["..math.floor(hm.Health).."] ("..dst.."m)"
+                else if espBoxes[p]then espBoxes[p].Visible=false end end
+            else ClearESP(p)end
+        end
+    end
+end)
 U.JumpRequest:Connect(function()if st.ij and LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")then LP.Character:FindFirstChildOfClass("Humanoid"):ChangeState(3)end end)
 
 task.spawn(function()while sg.Parent do if st.ac then local tool=LP.Character and LP.Character:FindFirstChildOfClass("Tool");if tool then tool:Activate()end;pcall(function()local x,y=Cam.ViewportSize.X/2,Cam.ViewportSize.Y/2;V:SendMouseButtonEvent(x,y,0,true,game,0);V:SendMouseButtonEvent(x,y,0,false,game,0)end)end;task.wait(1/math.max(1,st.cps))end end)
+task.spawn(function()while sg.Parent do
+    for _,p in pairs(P:GetPlayers())do if p~=LP and p.Character then
+        local c=p.Character;local hd,rt=c:FindFirstChild("Head"),c:FindFirstChild("HumanoidRootPart")
+        local ene=not st.tm or p.Team~=LP.Team
+        if hd then
+            local onH=st.hb and st.hbp=="Head"and ene
+            hd.Size=onH and Vector3.new(st.hsz,st.hsz,st.hsz)or Vector3.new(2,1,1)
+            hd.Transparency=onH and 0.6 or 0;hd.CanCollide=false;hd.Massless=onH
+        end
+        if rt then
+            local onT=st.hb and st.hbp=="Torso"and ene
+            rt.Size=onT and Vector3.new(st.hsz,st.hsz,st.hsz)or Vector3.new(2,2,1)
+            rt.Transparency=onT and 0.6 or 1;rt.CanCollide=false;rt.Massless=onT
+        end
+    end end
+    local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+    if h then if st.spd then h.WalkSpeed=st.wsp end;if st.jp then h.UseJumpPower=true;h.JumpPower=st.jpv end;if st.god then h.MaxHealth=9e9;h.Health=9e9 end end
+    if st.inv then SetInv(true)end;if st.fb then L.Brightness=3;L.GlobalShadows=false end;task.wait(0.15)
+end end)
